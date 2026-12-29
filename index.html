@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>內建瀏覽器跳出測試</title>
+<style>
+:root{--ink:#16181b;--sub:#5b6168;--line:#d9dcdf;--ok:#0b7a43;--okbg:#e3f4ea;--bad:#b3261e;--badbg:#fbe9e7;--fill:#f3f4f5}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.6 system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px 16px 64px}
+h1{font-size:26px;line-height:1.25;margin:12px 0 4px}
+h2{font-size:19px;margin:32px 0 8px}
+p{margin:6px 0}
+.sub{color:var(--sub);font-size:14px}
+button,.btn{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--ink);background:#fff;color:var(--ink);padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.pri{background:var(--ink);color:#fff}
+button:focus-visible,a:focus-visible{outline:3px solid #6aa8ff;outline-offset:2px}
+#bar{display:none;position:sticky;top:0;z-index:5;background:var(--ink);color:#fff}
+#bar div{max-width:560px;margin:0 auto;padding:8px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:15px;line-height:1.4}
+#bar button{background:#fff;color:var(--ink);border:0;white-space:nowrap;flex:none}
+.env{background:var(--fill);border-radius:10px;padding:14px 16px;margin:16px 0}
+.env b{font-size:20px;display:block}
+.res{border-radius:10px;padding:14px 16px;margin:16px 0}
+.res.ok{background:var(--okbg);color:var(--ok)}.res.bad{background:var(--badbg);color:var(--bad)}
+.res b{font-size:20px;display:block}
+.test{border-top:1px solid var(--line);padding:16px 0}
+.test h3{margin:0 0 2px;font-size:17px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ask{display:none;margin-top:12px}
+.ask.on{display:block}
+.pick[aria-pressed=true]{background:var(--ink);color:#fff}
+#sum{width:100%;min-height:170px;font:14px/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--ink);background:#fff}
+ol{padding-left:22px;margin:8px 0}li{margin:4px 0}
+#guide{display:none;background:var(--fill);border-radius:10px;padding:12px 16px;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="bar"><div><span>用 <span class="bname">瀏覽器</span> 開啟，登入結帳更順</span><button id="barBtn">立即開啟</button></div></div>
+<main>
+<h1>內建瀏覽器跳出測試</h1>
+<p class="sub">這頁不會收集或傳送任何資料，結果只存在你的手機裡。</p>
+
+<div id="result" hidden></div>
+<div class="env"><span class="sub">你現在用的是</span><b id="env"></b><span class="sub" id="envNote"></span></div>
+
+<section id="desk" hidden>
+<h2>請用手機從 App 裡打開</h2>
+<p>這頁要從 App 內的連結點進來才測得到。最接近廣告的方式：</p>
+<ol>
+<li><b>Facebook</b>：發一篇「只限本人」的貼文貼上連結，再用 FB App 點開。</li>
+<li><b>Instagram</b>：用私訊把連結傳給自己的另一個帳號或同事，再點開。</li>
+<li><b>Threads</b>：同樣用私訊，或發一篇測試後刪除。</li>
+</ol>
+</section>
+
+<section id="tests" hidden>
+<h2>依序按下面的按鈕</h2>
+<p class="sub">每按一個，看有沒有跳到 <span class="bname">瀏覽器</span>。然後回到 App，選擇剛才的結果。</p>
+<div id="list"></div>
+<div id="guide"></div>
+</section>
+
+<section id="report" hidden>
+<h2>測試結果</h2>
+<p class="sub">測完把這段文字複製給 Claude，或直接截圖。</p>
+<textarea id="sum" readonly aria-label="測試結果"></textarea>
+<div class="row"><button class="pri" id="copy">複製結果</button><button id="clear">清除重測</button></div>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id), ua=navigator.userAgent, q=new URLSearchParams(location.search);
+// --- 環境判斷 ---
+const isIOS=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+const isAnd=/Android/.test(ua);
+const app=/Barcelona/i.test(ua)?'Threads':/Instagram/i.test(ua)?'Instagram':/MESSENGER|MessengerForiOS|Orca-Android|MessengerLite/i.test(ua)?'Messenger':/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)?'Facebook':/\bLine\//i.test(ua)?'LINE':'';
+const os=isIOS?'iPhone/iPad':isAnd?'Android':'電腦';
+const plain=/CriOS/.test(ua)?'Chrome':/SamsungBrowser/.test(ua)?'Samsung 瀏覽器':/Edg/.test(ua)?'Edge':/FxiOS|Firefox/.test(ua)?'Firefox':/Chrome/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'瀏覽器';
+const target=isIOS?'Safari':'Chrome';
+document.querySelectorAll('.bname').forEach(e=>e.textContent=target);
+
+// --- 跳轉網址：保留原本的 utm / fbclid，再加上測試記號 ---
+let cart='';
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+function dest(id){const u=new URL(location.href);u.hash='';u.searchParams.delete('auto');u.searchParams.set('j',id);u.searchParams.set('s',app+'-'+(isIOS?'iOS':'Android'));u.searchParams.set('c',cart);return u}
+const bare=u=>u.host+u.pathname+u.search, scheme=location.protocol.replace(':','');
+const intent=(u,pkg)=>{const fb=new URL(u);fb.searchParams.set('fail','1');
+  return 'intent://'+bare(u)+'#Intent;scheme='+scheme+';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;'+(pkg?'package='+pkg+';':'')+'S.browser_fallback_url='+encodeURIComponent(fb.href)+';end'};
+const ext=(s,u)=>s+'://extbrowser/?url='+encodeURIComponent(u.href);
+const M={
+ safari:{t:'開啟 Safari',url:u=>'x-safari-'+scheme+'://'+bare(u)},
+ igext:{t:'Instagram 內部指令',url:u=>ext('instagram',u)},
+ thext:{t:'Threads 內部指令',url:u=>ext('barcelona',u)},
+ default:{t:'開啟手機預設瀏覽器',url:u=>intent(u)},
+ chrome:{t:'指定開啟 Chrome',url:u=>intent(u,'com.android.chrome')}
+};
+let ids=isIOS?['safari']:['default','chrome'];
+if(app==='Instagram')ids=isIOS?['igext','safari']:[...ids,'igext'];
+if(app==='Threads')ids=isIOS?['thext','safari']:[...ids,'thext'];
+const main=ids[0], go=id=>{location.href=M[id].url(dest(id))};
+
+// --- 測試清單：每種方法各測「點按」，主要方法再測「自動」 ---
+const tests=[...ids.map(id=>({k:id,n:M[id].t,d:'按一下按鈕',b:'測試',run:()=>go(id)})),
+ {k:'auto-'+main,n:'自動跳轉（不用按）',d:'頁面會重新載入，然後自己嘗試跳出',b:'測試自動跳轉',run:()=>{const u=new URL(location.href);['j','s','c','fail'].forEach(x=>u.searchParams.delete(x));u.searchParams.set('auto',main);location.href=u.href}}];
+const OPT=['直接跳出','跳確認視窗，按了才開','沒反應','出現錯誤'];
+const KEY='iabtest-v1-'+app;let R={};try{R=JSON.parse(store.get(KEY)||'{}')}catch(e){}
+function report(){const j=q.get('j'),L=['環境：'+(app?app+' App（'+os+'）':plain+'（'+os+'）')];
+ tests.forEach(t=>L.push(t.n+' ['+t.k+']：'+(R[t.k]||'未測')));
+ L.push('時間：'+new Date().toLocaleString('zh-TW'),'UA：'+ua);$('sum').value=L.join('\n')}
+
+$('env').textContent=app?app+' App 內建瀏覽器（'+os+'）':plain+'（'+os+'）';
+const mobile=isIOS||isAnd, inApp=!!app&&mobile;
+$('envNote').textContent=inApp?'可以開始測試':mobile?'這是一般瀏覽器，不是 App 內建瀏覽器':'';
+
+if(inApp){
+ cart=store.get('iabtest-cart')||Math.random().toString(36).slice(2,8);store.set('iabtest-cart',cart);
+ try{document.cookie='iabtest_cart='+cart+';path=/;max-age=86400;samesite=lax'}catch(e){}
+ $('bar').style.display='block';$('barBtn').onclick=()=>{go(main);showGuide()};
+ $('tests').hidden=$('report').hidden=false;
+ tests.forEach(t=>{const d=document.createElement('div');d.className='test';
+  const h=document.createElement('h3');h.textContent=t.n;const p=document.createElement('p');p.className='sub';p.textContent=t.d;
+  const b=document.createElement('button');b.className='pri';b.textContent=t.b;
+  const a=document.createElement('div');a.className='ask'+(R[t.k]||q.get('auto')&&t.k==='auto-'+q.get('auto')?' on':'');
+  const ap=document.createElement('p');ap.textContent='剛才的結果是？';const row=document.createElement('div');row.className='row';
+  OPT.forEach(o=>{const x=document.createElement('button');x.className='pick';x.textContent=o;x.setAttribute('aria-pressed',R[t.k]===o);
+   x.onclick=()=>{R[t.k]=o;store.set(KEY,JSON.stringify(R));row.querySelectorAll('button').forEach(y=>y.setAttribute('aria-pressed',y===x));report()};row.append(x)});
+  a.append(ap,row);b.onclick=()=>{a.classList.add('on');t.run()};
+  const br=document.createElement('div');br.className='row';br.append(b);d.append(h,p,br,a);$('list').append(d)});
+ report();
+}else if(!mobile)$('desk').hidden=false;
+
+// 按鈕沒反應時，顯示手動教學（正式版也會這樣做）
+function showGuide(){setTimeout(()=>{if(document.visibilityState!=='visible')return;const g=$('guide');g.style.display='block';
+ g.textContent='沒有跳出去嗎？請點畫面角落的「⋯」，再選「在瀏覽器中開啟」（各 App 的字可能略有不同）。';g.scrollIntoView({block:'center'})},2500)}
+
+// --- 抵達結果 ---
+if(q.get('j')){const r=$('result');r.hidden=false;const m=(M[q.get('j')]||{}).t||q.get('j');const b=document.createElement('b'),p=document.createElement('p');
+ if(!inApp){r.className='res ok';b.textContent='成功跳出';
+  const c=q.get('c'),same=c&&(store.get('iabtest-cart')===c||document.cookie.includes('iabtest_cart='+c));
+  const keep=[...q.keys()].filter(k=>/^utm_|^fbclid$/.test(k));
+  p.textContent='從 '+(q.get('s')||'App')+' 用「'+m+'」開到 '+plain+'。模擬購物車'+(same?'還在。':'沒有帶過來（換瀏覽器會遺失）。')+(keep.length?'廣告追蹤參數有保留：'+keep.join('、')+'。':'')+'請回到 App 繼續測下一個。';
+ }else{r.className='res bad';b.textContent='沒有跳出去';p.textContent='「'+m+'」還是停在 '+app+' 裡面。請在下方選「沒反應」。'}
+ r.append(b,p)}
+
+// --- 自動跳轉測試：載入後不經使用者點按 ---
+if(inApp&&M[q.get('auto')]&&!q.get('j'))setTimeout(()=>go(q.get('auto')),600);
+
+$('copy').onclick=async()=>{const t=$('sum');try{await navigator.clipboard.writeText(t.value);$('copy').textContent='已複製'}catch(e){t.focus();t.select();let ok=false;try{ok=document.execCommand('copy')}catch(e2){}$('copy').textContent=ok?'已複製':'請長按文字複製，或截圖'}};
+$('clear').onclick=()=>{store.del(KEY);location.href=location.pathname};
+}
+</script>
+</body>
+</html>
